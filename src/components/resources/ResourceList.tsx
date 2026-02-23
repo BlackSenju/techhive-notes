@@ -27,6 +27,7 @@ export default function ResourceList({ courseId }: { courseId: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [showPlaylistForm, setShowPlaylistForm] = useState(false);
   const [showTranscript, setShowTranscript] = useState<number | null>(null);
   const [transcriptText, setTranscriptText] = useState('');
 
@@ -34,6 +35,17 @@ export default function ResourceList({ courseId }: { courseId: number }) {
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Playlist import state
+  const [playlistUrl, setPlaylistUrl] = useState('');
+  const [playlistImporting, setPlaylistImporting] = useState(false);
+  const [playlistResult, setPlaylistResult] = useState<{
+    playlist_title: string | null;
+    total_videos: number;
+    transcripts_fetched: number;
+    transcripts_pending: number;
+    rate_limited: boolean;
+  } | null>(null);
 
   const fetchResources = useCallback(async () => {
     try {
@@ -52,6 +64,7 @@ export default function ResourceList({ courseId }: { courseId: number }) {
   }, [fetchResources]);
 
   const isYouTubeUrl = (u: string) => /youtube\.com\/watch|youtu\.be\//.test(u);
+  const isPlaylistUrl = (u: string) => /[?&]list=/.test(u);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,6 +91,30 @@ export default function ResourceList({ courseId }: { courseId: number }) {
     }
   };
 
+  const handlePlaylistImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!playlistUrl.trim()) return;
+    setPlaylistImporting(true);
+    setError('');
+    setPlaylistResult(null);
+    try {
+      const res = await fetch(`/api/courses/${courseId}/resources/playlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: playlistUrl.trim() }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      setPlaylistResult(json.data);
+      setPlaylistUrl('');
+      fetchResources();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Playlist import failed');
+    } finally {
+      setPlaylistImporting(false);
+    }
+  };
+
   const handleFetchContent = async (resourceId: number) => {
     setError('');
     try {
@@ -87,6 +124,18 @@ export default function ResourceList({ courseId }: { courseId: number }) {
       fetchResources();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch content');
+    }
+  };
+
+  const handleAutoFetchTranscript = async (resourceId: number) => {
+    setError('');
+    try {
+      const res = await fetch(`/api/resources/${resourceId}/fetch-transcript`, { method: 'POST' });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      fetchResources();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Auto-fetch failed');
     }
   };
 
@@ -124,16 +173,23 @@ export default function ResourceList({ courseId }: { courseId: number }) {
 
   return (
     <div className="space-y-4">
-      {/* Add resource button / form */}
-      <div className="flex justify-end">
+      {/* Controls */}
+      <div className="flex items-center gap-2 flex-wrap justify-end">
         <button
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => { setShowPlaylistForm(!showPlaylistForm); setShowForm(false); }}
+          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--muted)] transition-colors"
+        >
+          {showPlaylistForm ? 'Cancel' : 'Import Playlist'}
+        </button>
+        <button
+          onClick={() => { setShowForm(!showForm); setShowPlaylistForm(false); }}
           className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:opacity-90 transition-opacity"
         >
           {showForm ? 'Cancel' : '+ Add Resource'}
         </button>
       </div>
 
+      {/* Add single resource form */}
       {showForm && (
         <form onSubmit={handleAdd} className="space-y-2 rounded-lg border border-[var(--border)] p-4">
           <input
@@ -151,9 +207,14 @@ export default function ResourceList({ courseId }: { courseId: number }) {
             onChange={(e) => setTitle(e.target.value)}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
           />
-          {url && isYouTubeUrl(url) && (
+          {url && isYouTubeUrl(url) && !isPlaylistUrl(url) && (
             <p className="text-xs text-[var(--muted-fg)]">
-              YouTube detected — you&apos;ll paste the transcript after adding.
+              YouTube detected — transcript will be auto-fetched or you can paste it manually.
+            </p>
+          )}
+          {url && isPlaylistUrl(url) && (
+            <p className="text-xs text-yellow-600 dark:text-yellow-400">
+              This looks like a playlist URL. Use the &quot;Import Playlist&quot; button instead for bulk import.
             </p>
           )}
           <button
@@ -166,6 +227,44 @@ export default function ResourceList({ courseId }: { courseId: number }) {
         </form>
       )}
 
+      {/* Playlist import form */}
+      {showPlaylistForm && (
+        <form onSubmit={handlePlaylistImport} className="space-y-2 rounded-lg border border-[var(--border)] p-4">
+          <p className="text-xs text-[var(--muted-fg)]">
+            Import all videos from a YouTube playlist. Transcripts will be auto-fetched where available.
+          </p>
+          <input
+            type="url"
+            placeholder="https://youtube.com/playlist?list=PLxxxxxx"
+            value={playlistUrl}
+            onChange={(e) => setPlaylistUrl(e.target.value)}
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            required
+          />
+          <button
+            type="submit"
+            disabled={playlistImporting || !playlistUrl.trim()}
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            {playlistImporting ? 'Importing playlist...' : 'Import Playlist'}
+          </button>
+        </form>
+      )}
+
+      {/* Playlist import result */}
+      {playlistResult && (
+        <div className="rounded-lg bg-green-500/10 px-4 py-3 text-sm text-green-700 dark:text-green-300 space-y-1">
+          <p className="font-semibold">
+            {playlistResult.playlist_title ? `"${playlistResult.playlist_title}" imported!` : 'Playlist imported!'}
+          </p>
+          <p>{playlistResult.total_videos} videos added, {playlistResult.transcripts_fetched} transcripts fetched, {playlistResult.transcripts_pending} pending.</p>
+          {playlistResult.rate_limited && (
+            <p className="text-yellow-600 dark:text-yellow-400">YouTube rate limit hit — some transcripts were skipped. Use the retry button on individual videos.</p>
+          )}
+          <button onClick={() => setPlaylistResult(null)} className="text-xs underline">Dismiss</button>
+        </div>
+      )}
+
       {error && (
         <div className="flex items-center justify-between rounded-lg bg-[var(--destructive)]/10 px-4 py-2 text-sm text-[var(--destructive)]">
           <span>{error}</span>
@@ -173,7 +272,7 @@ export default function ResourceList({ courseId }: { courseId: number }) {
         </div>
       )}
 
-      {/* Transcript modal */}
+      {/* Transcript paste modal */}
       {showTranscript !== null && (
         <div className="rounded-lg border border-[var(--border)] p-4 space-y-3">
           <h3 className="text-sm font-semibold">Paste Transcript</h3>
@@ -205,7 +304,7 @@ export default function ResourceList({ courseId }: { courseId: number }) {
       {/* Resource list */}
       {resources.length === 0 ? (
         <p className="text-center text-sm text-[var(--muted-fg)] py-8">
-          No resources added yet. Add a website URL or YouTube link.
+          No resources added yet. Add a website URL, YouTube link, or import a playlist.
         </p>
       ) : (
         <div className="space-y-2">
@@ -233,13 +332,21 @@ export default function ResourceList({ courseId }: { courseId: number }) {
                     Fetch
                   </button>
                 )}
-                {resource.type === 'youtube' && resource.status === 'not_fetched' && (
-                  <button
-                    onClick={() => setShowTranscript(resource.id)}
-                    className="rounded-md px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
-                  >
-                    Add Transcript
-                  </button>
+                {resource.type === 'youtube' && (resource.status === 'not_fetched' || resource.status === 'failed') && (
+                  <>
+                    <button
+                      onClick={() => handleAutoFetchTranscript(resource.id)}
+                      className="rounded-md px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
+                    >
+                      Auto-Fetch
+                    </button>
+                    <button
+                      onClick={() => setShowTranscript(resource.id)}
+                      className="rounded-md px-2 py-1 text-xs font-medium text-[var(--muted-fg)] hover:bg-[var(--muted)] transition-colors"
+                    >
+                      Paste
+                    </button>
+                  </>
                 )}
                 <button
                   onClick={() => handleDelete(resource.id)}

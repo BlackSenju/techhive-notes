@@ -13,6 +13,7 @@ import MistakeBank from '@/components/mistakes/MistakeBank';
 import DeadlineList from '@/components/deadlines/DeadlineList';
 import TodayDashboard from '@/components/today/TodayDashboard';
 import AskPanel from '@/components/ask/AskPanel';
+import SyllabusParser from '@/components/syllabus/SyllabusParser';
 
 // ── Theme toggle ──
 function ThemeToggle() {
@@ -396,6 +397,14 @@ function CourseDetail({
               >
                 Export Flashcards (CSV)
               </a>
+            </div>
+            {/* Syllabus Parser */}
+            <div className="mt-6">
+              <h3 className="text-sm font-semibold mb-3">Parse Syllabus</h3>
+              <p className="text-xs text-[var(--muted-fg)] mb-2">
+                Upload or paste your syllabus to auto-extract deadlines and topics with AI.
+              </p>
+              <SyllabusParser courseId={course.id} />
             </div>
           </div>
         )}

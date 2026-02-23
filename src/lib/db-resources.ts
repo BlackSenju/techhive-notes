@@ -58,6 +58,31 @@ export async function updateResourceContent(
     .bind(...values).run();
 }
 
+export async function bulkCreateResources(items: {
+  courseId: number;
+  type: 'website' | 'youtube';
+  url: string;
+  title?: string;
+}[]): Promise<Resource[]> {
+  const db = getDb();
+  const stmts = items.map((item) =>
+    db.prepare(`
+      INSERT INTO resources (course_id, type, url, title)
+      VALUES (?, ?, ?, ?)
+    `).bind(item.courseId, item.type, item.url, item.title ?? ''),
+  );
+
+  const batchResults = await db.batch(stmts);
+  const ids = batchResults.map((r: { meta: { last_row_id: number } }) => Number(r.meta.last_row_id));
+
+  const created: Resource[] = [];
+  for (const id of ids) {
+    const r = await db.prepare('SELECT * FROM resources WHERE id = ?').bind(id).first<Resource>();
+    if (r) created.push(r);
+  }
+  return created;
+}
+
 export async function deleteResource(id: number): Promise<boolean> {
   const db = getDb();
   await db.batch([

@@ -347,6 +347,9 @@ function DeadlineRow({
           {deadline.source === 'ical' && (
             <span className="text-xs text-[var(--muted-fg)]">imported</span>
           )}
+          {deadline.source === 'syllabus' && (
+            <span className="text-xs text-[var(--muted-fg)]">syllabus</span>
+          )}
         </div>
       </div>
       <button

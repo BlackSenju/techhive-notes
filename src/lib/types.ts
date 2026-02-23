@@ -173,7 +173,7 @@ export interface Deadline {
   type: EventType;
   priority: PriorityLevel;
   completed: number;
-  source: 'manual' | 'ical';
+  source: 'manual' | 'ical' | 'syllabus';
   created_at: string;
 }
 

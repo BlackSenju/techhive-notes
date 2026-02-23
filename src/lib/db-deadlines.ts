@@ -76,7 +76,7 @@ export async function createDeadline(input: {
   dueDate: string;
   type?: string;
   priority?: string;
-  source?: 'manual' | 'ical';
+  source?: 'manual' | 'ical' | 'syllabus';
 }): Promise<Deadline> {
   const db = getDb();
   const result = await db.prepare(`
