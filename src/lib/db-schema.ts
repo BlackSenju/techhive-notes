@@ -147,7 +147,7 @@ export const SCHEMA_STATEMENTS: string[] = [
       CHECK(priority IN ('low','medium','high','critical')),
     completed INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT 'manual'
-      CHECK(source IN ('manual','ical')),
+      CHECK(source IN ('manual','ical','syllabus')),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (course_id) REFERENCES courses(id)
   )`,
