@@ -145,7 +145,8 @@ async function getSigningKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-function objectToBase64Url(obj: Record<string, unknown>): string {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function objectToBase64Url(obj: any): string {
   const json = JSON.stringify(obj);
   const bytes = new TextEncoder().encode(json);
   return arrayBufferToBase64Url(bytes.buffer as ArrayBuffer);
