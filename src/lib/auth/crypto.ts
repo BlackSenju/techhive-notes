@@ -2,15 +2,15 @@
  * Password hashing using Web Crypto API (Cloudflare Workers compatible).
  *
  * Uses PBKDF2 with:
- * - 600,000 iterations (OWASP 2023 recommendation)
+ * - 100,000 iterations (Cloudflare Workers max; compensated by pepper)
  * - SHA-256 hash function
  * - 16-byte random salt per user
  * - Pepper from JWT_SECRET environment variable
  *
- * Stored format: `$pbkdf2-sha256$600000$<base64-salt>$<base64-hash>`
+ * Stored format: `$pbkdf2-sha256$100000$<base64-salt>$<base64-hash>`
  */
 
-const ITERATIONS = 600_000;
+const ITERATIONS = 100_000;
 const HASH_ALGORITHM = 'SHA-256';
 const SALT_BYTES = 16;
 const KEY_BYTES = 32;
