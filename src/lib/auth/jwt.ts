@@ -148,7 +148,7 @@ async function getSigningKey(secret: string): Promise<CryptoKey> {
 function objectToBase64Url(obj: Record<string, unknown>): string {
   const json = JSON.stringify(obj);
   const bytes = new TextEncoder().encode(json);
-  return arrayBufferToBase64Url(bytes.buffer);
+  return arrayBufferToBase64Url(bytes.buffer as ArrayBuffer);
 }
 
 function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
@@ -165,7 +165,7 @@ function base64UrlToArrayBuffer(str: string): ArrayBuffer {
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return bytes.buffer;
+  return bytes.buffer as ArrayBuffer;
 }
 
 function parseCookies(cookieHeader: string): Record<string, string> {

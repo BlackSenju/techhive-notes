@@ -34,7 +34,7 @@ export async function hashPassword(password: string, pepper: string): Promise<st
   const derivedBits = await crypto.subtle.deriveBits(
     {
       name: 'PBKDF2',
-      salt,
+      salt: salt as BufferSource,
       iterations: ITERATIONS,
       hash: HASH_ALGORITHM,
     },
@@ -80,7 +80,7 @@ export async function verifyPassword(password: string, stored: string, pepper: s
   const derivedBits = await crypto.subtle.deriveBits(
     {
       name: 'PBKDF2',
-      salt,
+      salt: salt as BufferSource,
       iterations,
       hash: HASH_ALGORITHM,
     },
