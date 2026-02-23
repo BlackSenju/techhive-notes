@@ -1,6 +1,11 @@
 import { getDb } from './db';
 import type { Mistake } from './types';
 
+export async function getMistakeById(id: number): Promise<Mistake | null> {
+  const db = getDb();
+  return db.prepare('SELECT * FROM mistakes WHERE id = ?').bind(id).first<Mistake>();
+}
+
 export async function getMistakesByCourse(courseId: number): Promise<Mistake[]> {
   const db = getDb();
   const { results } = await db.prepare(
@@ -9,8 +14,18 @@ export async function getMistakesByCourse(courseId: number): Promise<Mistake[]> 
   return results;
 }
 
-export async function getMistakesDueForReview(): Promise<Mistake[]> {
+export async function getMistakesDueForReview(userId?: number): Promise<Mistake[]> {
   const db = getDb();
+  if (userId !== undefined) {
+    const { results } = await db.prepare(`
+      SELECT m.* FROM mistakes m
+      JOIN courses c ON c.id = m.course_id
+      WHERE m.next_review IS NOT NULL AND m.next_review <= datetime('now')
+        AND c.user_id = ? AND c.deleted_at IS NULL
+      ORDER BY m.next_review ASC
+    `).bind(userId).all<Mistake>();
+    return results;
+  }
   const { results } = await db.prepare(`
     SELECT * FROM mistakes
     WHERE next_review IS NOT NULL AND next_review <= datetime('now')

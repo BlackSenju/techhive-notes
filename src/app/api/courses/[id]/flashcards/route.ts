@@ -8,18 +8,23 @@ import { generateFlashcards } from '@/lib/ai/flashcard-generator';
 import { checkAndIncrementAi } from '@/lib/db-ai-state';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { RATE_LIMITS } from '@/lib/constants';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 import type { SourceMaterial } from '@/lib/ai/grounded-generation';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const courseId = parseInt(id, 10);
   if (isNaN(courseId)) return apiError('Invalid course ID', 400);
 
-  const course = await getCourseById(courseId);
-  if (!course) return apiError('Course not found', 404);
+  const owns = await verifyCourseOwnership(courseId, user.id);
+  if (!owns) return apiError('Course not found', 404);
 
   const flashcards = await getFlashcardsByCourse(courseId);
   return apiSuccess(flashcards);
@@ -29,12 +34,15 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const courseId = parseInt(id, 10);
   if (isNaN(courseId)) return apiError('Invalid course ID', 400);
 
-  const course = await getCourseById(courseId);
-  if (!course) return apiError('Course not found', 404);
+  const owns = await verifyCourseOwnership(courseId, user.id);
+  if (!owns) return apiError('Course not found', 404);
 
   // Rate limit
   const rateCheck = checkRateLimit('generate', RATE_LIMITS.generate);

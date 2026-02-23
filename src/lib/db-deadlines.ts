@@ -1,6 +1,11 @@
 import { getDb } from './db';
 import type { Deadline } from './types';
 
+export async function getDeadlineById(id: number): Promise<Deadline | null> {
+  const db = getDb();
+  return db.prepare('SELECT * FROM deadlines WHERE id = ?').bind(id).first<Deadline>();
+}
+
 export async function getDeadlinesByCourse(courseId: number): Promise<Deadline[]> {
   const db = getDb();
   const { results } = await db.prepare(
@@ -9,8 +14,26 @@ export async function getDeadlinesByCourse(courseId: number): Promise<Deadline[]
   return results;
 }
 
-export async function getUpcomingDeadlines(days = 7): Promise<Deadline[]> {
+/**
+ * Get upcoming deadlines within the next N days.
+ * When userId is provided, filters to only that user's courses.
+ */
+export async function getUpcomingDeadlines(days = 7, userId?: number): Promise<Deadline[]> {
   const db = getDb();
+
+  if (userId !== undefined) {
+    const { results } = await db.prepare(`
+      SELECT d.* FROM deadlines d
+      JOIN courses c ON c.id = d.course_id
+      WHERE d.completed = 0
+        AND d.due_date >= date('now')
+        AND d.due_date <= date('now', '+' || ? || ' days')
+        AND c.user_id = ? AND c.deleted_at IS NULL
+      ORDER BY d.due_date ASC
+    `).bind(days, userId).all<Deadline>();
+    return results;
+  }
+
   const { results } = await db.prepare(`
     SELECT * FROM deadlines
     WHERE completed = 0
@@ -21,8 +44,24 @@ export async function getUpcomingDeadlines(days = 7): Promise<Deadline[]> {
   return results;
 }
 
-export async function getOverdueDeadlines(): Promise<Deadline[]> {
+/**
+ * Get overdue (past-due, incomplete) deadlines.
+ * When userId is provided, filters to only that user's courses.
+ */
+export async function getOverdueDeadlines(userId?: number): Promise<Deadline[]> {
   const db = getDb();
+
+  if (userId !== undefined) {
+    const { results } = await db.prepare(`
+      SELECT d.* FROM deadlines d
+      JOIN courses c ON c.id = d.course_id
+      WHERE d.completed = 0 AND d.due_date < date('now')
+        AND c.user_id = ? AND c.deleted_at IS NULL
+      ORDER BY d.due_date ASC
+    `).bind(userId).all<Deadline>();
+    return results;
+  }
+
   const { results } = await db.prepare(`
     SELECT * FROM deadlines
     WHERE completed = 0 AND due_date < date('now')

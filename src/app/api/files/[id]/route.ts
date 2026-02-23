@@ -2,17 +2,26 @@ import { NextRequest } from 'next/server';
 import { apiSuccess, apiError } from '@/lib/api-response';
 import { getFileById, deleteFile } from '@/lib/db-files';
 import { getUploadedFile } from '@/lib/upload';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, ctx: RouteContext) {
+export async function GET(req: NextRequest, ctx: RouteContext) {
   try {
+    const user = await getCurrentUser(req);
+    if (!user) return apiError('Unauthorized', 401);
+
     const { id } = await ctx.params;
     const fileId = parseInt(id, 10);
     if (isNaN(fileId)) return apiError('Invalid file ID');
 
     const file = await getFileById(fileId);
     if (!file) return apiError('File not found', 404);
+
+    // Verify the file's course belongs to this user
+    const owns = await verifyCourseOwnership(file.course_id, user.id);
+    if (!owns) return apiError('File not found', 404);
 
     // Read file from R2
     const buffer = await getUploadedFile(file.storage_path);
@@ -33,11 +42,21 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
   }
 }
 
-export async function DELETE(_req: NextRequest, ctx: RouteContext) {
+export async function DELETE(req: NextRequest, ctx: RouteContext) {
   try {
+    const user = await getCurrentUser(req);
+    if (!user) return apiError('Unauthorized', 401);
+
     const { id } = await ctx.params;
     const fileId = parseInt(id, 10);
     if (isNaN(fileId)) return apiError('Invalid file ID');
+
+    const file = await getFileById(fileId);
+    if (!file) return apiError('File not found', 404);
+
+    // Verify the file's course belongs to this user
+    const owns = await verifyCourseOwnership(file.course_id, user.id);
+    if (!owns) return apiError('File not found', 404);
 
     const deleted = await deleteFile(fileId);
     if (!deleted) return apiError('File not found', 404);

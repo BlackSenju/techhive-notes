@@ -1,20 +1,27 @@
 import { NextRequest } from 'next/server';
 import { apiSuccess, apiError } from '@/lib/api-response';
-import { getCourseById } from '@/lib/db-courses';
 import { getFilesByCourse, createFile, updateFileExtraction } from '@/lib/db-files';
 import { validateFile, saveUploadedFile, getUploadedFile } from '@/lib/upload';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { RATE_LIMITS } from '@/lib/constants';
 import { extractTextContent } from '@/lib/parsers/text-parser';
 import { extractPdfText } from '@/lib/parsers/pdf-parser';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, ctx: RouteContext) {
+export async function GET(req: NextRequest, ctx: RouteContext) {
   try {
+    const user = await getCurrentUser(req);
+    if (!user) return apiError('Unauthorized', 401);
+
     const { id } = await ctx.params;
     const courseId = parseInt(id, 10);
     if (isNaN(courseId)) return apiError('Invalid course ID');
+
+    const owns = await verifyCourseOwnership(courseId, user.id);
+    if (!owns) return apiError('Course not found', 404);
 
     const files = await getFilesByCourse(courseId);
     return apiSuccess(files);
@@ -26,9 +33,16 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
 
 export async function POST(req: NextRequest, ctx: RouteContext) {
   try {
+    const user = await getCurrentUser(req);
+    if (!user) return apiError('Unauthorized', 401);
+
     const { id } = await ctx.params;
     const courseId = parseInt(id, 10);
     if (isNaN(courseId)) return apiError('Invalid course ID');
+
+    // Verify course ownership
+    const owns = await verifyCourseOwnership(courseId, user.id);
+    if (!owns) return apiError('Course not found', 404);
 
     // Rate limit
     const rateCheck = checkRateLimit(`upload:${courseId}`, RATE_LIMITS.upload);
@@ -38,10 +52,6 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
         429,
       );
     }
-
-    // Verify course exists
-    const course = await getCourseById(courseId);
-    if (!course) return apiError('Course not found', 404);
 
     // Parse form data
     const formData = await req.formData();

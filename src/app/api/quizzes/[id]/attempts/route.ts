@@ -2,17 +2,25 @@ import { NextRequest } from 'next/server';
 import { apiSuccess, apiError } from '@/lib/api-response';
 import { getQuizById, getAttemptsByQuiz, createAttempt } from '@/lib/db-quizzes';
 import { createMistake } from '@/lib/db-mistakes';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const quizId = parseInt(id, 10);
   if (isNaN(quizId)) return apiError('Invalid quiz ID', 400);
 
   const quiz = await getQuizById(quizId);
   if (!quiz) return apiError('Quiz not found', 404);
+
+  const owns = await verifyCourseOwnership(quiz.course_id, user.id);
+  if (!owns) return apiError('Quiz not found', 404);
 
   const attempts = await getAttemptsByQuiz(quizId);
   return apiSuccess(attempts);
@@ -22,12 +30,18 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const quizId = parseInt(id, 10);
   if (isNaN(quizId)) return apiError('Invalid quiz ID', 400);
 
   const quiz = await getQuizById(quizId);
   if (!quiz) return apiError('Quiz not found', 404);
+
+  const owns = await verifyCourseOwnership(quiz.course_id, user.id);
+  if (!owns) return apiError('Quiz not found', 404);
 
   const body = await req.json();
   const { answers } = body;

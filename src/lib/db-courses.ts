@@ -1,7 +1,7 @@
 import { getDb } from './db';
 import type { Course, CourseWithCounts, CreateCourseInput, UpdateCourseInput } from './types';
 
-export async function getCourses(): Promise<CourseWithCounts[]> {
+export async function getCourses(userId: number): Promise<CourseWithCounts[]> {
   const db = getDb();
   const { results } = await db.prepare(`
     SELECT
@@ -19,13 +19,13 @@ export async function getCourses(): Promise<CourseWithCounts[]> {
         AND d.due_date <= date('now', '+7 days')
       ) AS upcoming_deadlines
     FROM courses c
-    WHERE c.deleted_at IS NULL
+    WHERE c.user_id = ? AND c.deleted_at IS NULL
     ORDER BY c.updated_at DESC
-  `).all<CourseWithCounts>();
+  `).bind(userId).all<CourseWithCounts>();
   return results;
 }
 
-export async function getCourseById(id: number): Promise<CourseWithCounts | null> {
+export async function getCourseById(id: number, userId: number): Promise<CourseWithCounts | null> {
   const db = getDb();
   const row = await db.prepare(`
     SELECT
@@ -43,22 +43,24 @@ export async function getCourseById(id: number): Promise<CourseWithCounts | null
         AND d.due_date <= date('now', '+7 days')
       ) AS upcoming_deadlines
     FROM courses c
-    WHERE c.id = ? AND c.deleted_at IS NULL
-  `).bind(id).first<CourseWithCounts>();
+    WHERE c.id = ? AND c.user_id = ? AND c.deleted_at IS NULL
+  `).bind(id, userId).first<CourseWithCounts>();
   return row;
 }
 
-export async function getCourseIncludeDeleted(id: number): Promise<Course | null> {
+export async function getCourseIncludeDeleted(id: number, userId: number): Promise<Course | null> {
   const db = getDb();
-  return db.prepare('SELECT * FROM courses WHERE id = ?').bind(id).first<Course>();
+  return db.prepare('SELECT * FROM courses WHERE id = ? AND user_id = ?')
+    .bind(id, userId).first<Course>();
 }
 
-export async function createCourse(input: CreateCourseInput): Promise<Course> {
+export async function createCourse(userId: number, input: CreateCourseInput): Promise<Course> {
   const db = getDb();
   const result = await db.prepare(`
-    INSERT INTO courses (name, description, color)
-    VALUES (?, ?, ?)
+    INSERT INTO courses (user_id, name, description, color)
+    VALUES (?, ?, ?, ?)
   `).bind(
+    userId,
     input.name,
     input.description ?? '',
     input.color ?? '#4f46e5',
@@ -68,10 +70,10 @@ export async function createCourse(input: CreateCourseInput): Promise<Course> {
   return course!;
 }
 
-export async function updateCourse(id: number, input: UpdateCourseInput): Promise<Course | null> {
+export async function updateCourse(id: number, userId: number, input: UpdateCourseInput): Promise<Course | null> {
   const db = getDb();
-  const existing = await db.prepare('SELECT * FROM courses WHERE id = ? AND deleted_at IS NULL')
-    .bind(id).first<Course>();
+  const existing = await db.prepare('SELECT * FROM courses WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+    .bind(id, userId).first<Course>();
   if (!existing) return null;
 
   const updated = {
@@ -83,24 +85,25 @@ export async function updateCourse(id: number, input: UpdateCourseInput): Promis
   await db.prepare(`
     UPDATE courses
     SET name = ?, description = ?, color = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).bind(updated.name, updated.description, updated.color, id).run();
+    WHERE id = ? AND user_id = ?
+  `).bind(updated.name, updated.description, updated.color, id, userId).run();
 
   return db.prepare('SELECT * FROM courses WHERE id = ?').bind(id).first<Course>();
 }
 
-export async function softDeleteCourse(id: number): Promise<boolean> {
+export async function softDeleteCourse(id: number, userId: number): Promise<boolean> {
   const db = getDb();
   const result = await db.prepare(`
     UPDATE courses SET deleted_at = datetime('now'), updated_at = datetime('now')
-    WHERE id = ? AND deleted_at IS NULL
-  `).bind(id).run();
+    WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+  `).bind(id, userId).run();
   return result.meta.changes > 0;
 }
 
-export async function restoreCourse(id: number): Promise<{ success: boolean; error?: string }> {
+export async function restoreCourse(id: number, userId: number): Promise<{ success: boolean; error?: string }> {
   const db = getDb();
-  const course = await db.prepare('SELECT * FROM courses WHERE id = ?').bind(id).first<Course>();
+  const course = await db.prepare('SELECT * FROM courses WHERE id = ? AND user_id = ?')
+    .bind(id, userId).first<Course>();
 
   if (!course) {
     return { success: false, error: 'Course not found' };
@@ -119,8 +122,19 @@ export async function restoreCourse(id: number): Promise<{ success: boolean; err
 
   await db.prepare(`
     UPDATE courses SET deleted_at = NULL, updated_at = datetime('now')
-    WHERE id = ?
-  `).bind(id).run();
+    WHERE id = ? AND user_id = ?
+  `).bind(id, userId).run();
 
   return { success: true };
+}
+
+/**
+ * Get count of courses for a user (for subscription limit checking).
+ */
+export async function getCourseCount(userId: number): Promise<number> {
+  const db = getDb();
+  const row = await db.prepare(
+    'SELECT COUNT(*) as count FROM courses WHERE user_id = ? AND deleted_at IS NULL',
+  ).bind(userId).first<{ count: number }>();
+  return row?.count ?? 0;
 }

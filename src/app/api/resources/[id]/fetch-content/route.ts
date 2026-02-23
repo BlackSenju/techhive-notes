@@ -4,17 +4,25 @@ import { getResourceById, updateResourceContent, updateResourceStatus } from '@/
 import { scrapeUrl } from '@/lib/parsers/url-scraper';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { RATE_LIMITS } from '@/lib/constants';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const resourceId = parseInt(id, 10);
   if (isNaN(resourceId)) return apiError('Invalid resource ID', 400);
 
   const resource = await getResourceById(resourceId);
   if (!resource) return apiError('Resource not found', 404);
+
+  const owns = await verifyCourseOwnership(resource.course_id, user.id);
+  if (!owns) return apiError('Resource not found', 404);
 
   if (resource.type === 'youtube') {
     return apiError('YouTube resources require manual transcript paste', 400);

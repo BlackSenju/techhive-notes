@@ -1,19 +1,23 @@
 import { NextRequest } from 'next/server';
 import { apiSuccess, apiError } from '@/lib/api-response';
-import { getDeadlinesByCourse, createDeadline, toggleDeadlineComplete, deleteDeadline } from '@/lib/db-deadlines';
-import { getCourseById } from '@/lib/db-courses';
+import { getDeadlinesByCourse, createDeadline } from '@/lib/db-deadlines';
 import { EVENT_TYPES, PRIORITY_LEVELS } from '@/lib/constants';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const courseId = parseInt(id, 10);
   if (isNaN(courseId)) return apiError('Invalid course ID', 400);
 
-  const course = await getCourseById(courseId);
-  if (!course) return apiError('Course not found', 404);
+  const owns = await verifyCourseOwnership(courseId, user.id);
+  if (!owns) return apiError('Course not found', 404);
 
   const deadlines = await getDeadlinesByCourse(courseId);
   return apiSuccess(deadlines);
@@ -23,12 +27,15 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   const { id } = await params;
   const courseId = parseInt(id, 10);
   if (isNaN(courseId)) return apiError('Invalid course ID', 400);
 
-  const course = await getCourseById(courseId);
-  if (!course) return apiError('Course not found', 404);
+  const owns = await verifyCourseOwnership(courseId, user.id);
+  if (!owns) return apiError('Course not found', 404);
 
   const body = await req.json();
   const { title, due_date, type, priority } = body;

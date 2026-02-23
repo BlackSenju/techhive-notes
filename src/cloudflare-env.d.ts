@@ -100,6 +100,10 @@ interface CloudflareEnv {
   DB: D1Database;
   STORAGE: R2Bucket;
   OPENAI_API_KEY: string;
+  JWT_SECRET: string;
+  YOUTUBE_API_KEY?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
   ASSETS: Fetcher;
 }
 

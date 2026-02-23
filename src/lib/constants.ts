@@ -15,12 +15,19 @@ export const ALLOWED_EXTENSIONS = new Set(['.txt', '.md', '.pdf']);
 
 // Rate limits
 export const RATE_LIMITS = {
-  upload: { maxRequests: 10, windowMs: 60 * 60 * 1000 },     // 10/hr
-  summarize: { maxRequests: 5, windowMs: 60 * 60 * 1000 },   // 5/hr
-  generate: { maxRequests: 10, windowMs: 60 * 60 * 1000 },   // 10/hr
-  import: { maxRequests: 5, windowMs: 60 * 60 * 1000 },      // 5/hr
-  fetch: { maxRequests: 10, windowMs: 60 * 60 * 1000 },      // 10/hr
-  ask: { maxRequests: 10, windowMs: 60 * 60 * 1000 },        // 10/hr
+  upload: { maxRequests: 10, windowMs: 60 * 60 * 1000 },           // 10/hr
+  summarize: { maxRequests: 5, windowMs: 60 * 60 * 1000 },         // 5/hr
+  generate: { maxRequests: 10, windowMs: 60 * 60 * 1000 },         // 10/hr
+  import: { maxRequests: 5, windowMs: 60 * 60 * 1000 },            // 5/hr
+  fetch: { maxRequests: 10, windowMs: 60 * 60 * 1000 },            // 10/hr
+  ask: { maxRequests: 10, windowMs: 60 * 60 * 1000 },              // 10/hr
+  // Auth rate limits (brute-force protection)
+  auth_login: { maxRequests: 10, windowMs: 15 * 60 * 1000 },       // 10/15min
+  auth_signup: { maxRequests: 5, windowMs: 60 * 60 * 1000 },       // 5/hr
+  // V2 feature rate limits
+  syllabus_parse: { maxRequests: 3, windowMs: 60 * 60 * 1000 },    // 3/hr
+  playlist_import: { maxRequests: 3, windowMs: 60 * 60 * 1000 },   // 3/hr
+  transcript_fetch: { maxRequests: 20, windowMs: 60 * 60 * 1000 }, // 20/hr
 } as const;
 
 // AI defaults

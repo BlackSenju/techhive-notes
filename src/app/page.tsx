@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import type { CourseWithCounts } from '@/lib/types';
 import { APP_NAME, APP_TAGLINE, COURSE_COLORS } from '@/lib/constants';
 import FileList from '@/components/files/FileList';
@@ -40,6 +41,62 @@ function ThemeToggle() {
     >
       {dark ? '\u2600\uFE0F' : '\uD83C\uDF19'}
     </button>
+  );
+}
+
+// ── User info type ──
+interface AuthUser {
+  id: number;
+  email: string;
+  displayName: string;
+  tier: string;
+}
+
+// ── User menu ──
+function UserMenu({ user, onLogout }: { user: AuthUser | null; onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+
+  if (!user) return null;
+
+  const initial = (user.displayName || user.email)[0].toUpperCase();
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--muted)] transition-colors"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-[var(--accent-fg)]">
+          {initial}
+        </span>
+        <span className="hidden sm:inline text-sm truncate max-w-[120px]">
+          {user.displayName || user.email}
+        </span>
+      </button>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-lg">
+            <div className="px-3 py-2 border-b border-[var(--border)]">
+              <p className="text-sm font-medium truncate">{user.displayName || 'User'}</p>
+              <p className="text-xs text-[var(--muted-fg)] truncate">{user.email}</p>
+              <span className="mt-1 inline-block rounded-full bg-[var(--accent)]/10 px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
+                {user.tier.charAt(0).toUpperCase() + user.tier.slice(1)}
+              </span>
+            </div>
+            <div className="p-1">
+              <button
+                onClick={() => { setOpen(false); onLogout(); }}
+                className="w-full rounded-md px-3 py-2 text-left text-sm text-[var(--destructive)] hover:bg-[var(--muted)] transition-colors"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -389,10 +446,38 @@ function CourseDetail({
 
 // ── Main App ──
 export default function HomePage() {
+  const router = useRouter();
   const [courses, setCourses] = useState<CourseWithCounts[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  // Fetch current user
+  useEffect(() => {
+    async function fetchUser() {
+      try {
+        const res = await fetch('/api/auth/me');
+        const json = await res.json();
+        if (json.success && json.data) {
+          setUser(json.data);
+        }
+      } catch {
+        // User not logged in or auth disabled
+      }
+    }
+    fetchUser();
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      router.push('/login');
+    } catch {
+      // Force redirect even if logout API fails
+      router.push('/login');
+    }
+  };
 
   const fetchCourses = useCallback(async () => {
     try {
@@ -460,6 +545,7 @@ export default function HomePage() {
             <span>&#x1F50D;</span> Ask <kbd className="rounded bg-[var(--muted)] px-1 text-[10px]">Ctrl+K</kbd>
           </button>
           <ThemeToggle />
+          <UserMenu user={user} onLogout={handleLogout} />
         </div>
       </header>
 

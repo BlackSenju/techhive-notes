@@ -1,12 +1,16 @@
 import { NextRequest } from 'next/server';
 import { apiSuccess, apiError } from '@/lib/api-response';
 import { bulkCreateDeadlines } from '@/lib/db-deadlines';
-import { getCourseById } from '@/lib/db-courses';
 import { parseIcs } from '@/lib/parsers/ics-parser';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { RATE_LIMITS } from '@/lib/constants';
+import { getCurrentUser } from '@/lib/auth/helpers';
+import { verifyCourseOwnership } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser(req);
+  if (!user) return apiError('Unauthorized', 401);
+
   // Rate limit
   const rateCheck = checkRateLimit('import', RATE_LIMITS.import);
   if (!rateCheck.allowed) {
@@ -24,8 +28,8 @@ export async function POST(req: NextRequest) {
   const courseId = parseInt(course_id, 10);
   if (isNaN(courseId)) return apiError('Invalid course_id', 400);
 
-  const course = await getCourseById(courseId);
-  if (!course) return apiError('Course not found', 404);
+  const owns = await verifyCourseOwnership(courseId, user.id);
+  if (!owns) return apiError('Course not found', 404);
 
   const events = parseIcs(ics_content);
 

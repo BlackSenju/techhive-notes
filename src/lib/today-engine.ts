@@ -15,12 +15,13 @@ export interface TodayAction {
 /**
  * Generates a prioritized list of study actions for today.
  * Rule-based engine (no AI required).
+ * Scoped to a specific user's courses.
  */
-export async function getTodayActions(): Promise<TodayAction[]> {
+export async function getTodayActions(userId: number): Promise<TodayAction[]> {
   const actions: TodayAction[] = [];
 
   // 1. Overdue deadlines (highest priority)
-  const overdue = await getOverdueDeadlines();
+  const overdue = await getOverdueDeadlines(userId);
   for (const d of overdue) {
     const courseName = await getCourseNameById(d.course_id);
     actions.push({
@@ -34,7 +35,7 @@ export async function getTodayActions(): Promise<TodayAction[]> {
   }
 
   // 2. Deadlines in the next 48 hours
-  const soon = await getUpcomingDeadlines(2);
+  const soon = await getUpcomingDeadlines(2, userId);
   for (const d of soon) {
     const courseName = await getCourseNameById(d.course_id);
     actions.push({
@@ -56,13 +57,14 @@ export async function getTodayActions(): Promise<TodayAction[]> {
     WHERE f.extraction_status = 'done'
       AND f.extracted_text != ''
       AND c.deleted_at IS NULL
+      AND c.user_id = ?
       AND NOT EXISTS (
         SELECT 1 FROM notes n
         WHERE n.source_type = 'file' AND n.source_id = f.id
       )
     ORDER BY f.uploaded_at DESC
     LIMIT 5
-  `).all<{ id: number; original_name: string; course_id: number; course_name: string }>();
+  `).bind(userId).all<{ id: number; original_name: string; course_id: number; course_name: string }>();
 
   for (const f of unprocessed) {
     actions.push({
@@ -76,7 +78,7 @@ export async function getTodayActions(): Promise<TodayAction[]> {
   }
 
   // 4. Mistakes due for review
-  const mistakes = await getMistakesDueForReview();
+  const mistakes = await getMistakesDueForReview(userId);
   if (mistakes.length > 0) {
     actions.push({
       type: 'mistake_review',
@@ -94,11 +96,11 @@ export async function getTodayActions(): Promise<TodayAction[]> {
     FROM courses c
     LEFT JOIN files f ON f.course_id = c.id AND f.extraction_status = 'done'
     LEFT JOIN notes n ON n.course_id = c.id
-    WHERE c.deleted_at IS NULL
+    WHERE c.deleted_at IS NULL AND c.user_id = ?
     GROUP BY c.id
     HAVING file_count > 0 AND (CAST(note_count AS REAL) / CAST(file_count AS REAL)) < 0.5
     LIMIT 3
-  `).all<{ id: number; name: string; file_count: number; note_count: number }>();
+  `).bind(userId).all<{ id: number; name: string; file_count: number; note_count: number }>();
 
   for (const c of lowCoverage) {
     actions.push({
@@ -121,9 +123,9 @@ async function getCourseNameById(courseId: number): Promise<string> {
 }
 
 /**
- * Get study stats across all courses.
+ * Get study stats across all of a user's courses.
  */
-export async function getStudyStats(): Promise<{
+export async function getStudyStats(userId: number): Promise<{
   totalCourses: number;
   totalFiles: number;
   totalNotes: number;
@@ -138,13 +140,13 @@ export async function getStudyStats(): Promise<{
 
   const row = await db.prepare(`
     SELECT
-      (SELECT COUNT(*) FROM courses WHERE deleted_at IS NULL) as totalCourses,
-      (SELECT COUNT(*) FROM files) as totalFiles,
-      (SELECT COUNT(*) FROM notes) as totalNotes,
-      (SELECT COUNT(*) FROM flashcards) as totalFlashcards,
-      (SELECT COUNT(*) FROM quizzes) as totalQuizzes,
-      (SELECT COUNT(*) FROM mistakes) as totalMistakes
-  `).first<{
+      (SELECT COUNT(*) FROM courses WHERE deleted_at IS NULL AND user_id = ?) as totalCourses,
+      (SELECT COUNT(*) FROM files f JOIN courses c ON c.id = f.course_id WHERE c.user_id = ? AND c.deleted_at IS NULL) as totalFiles,
+      (SELECT COUNT(*) FROM notes n JOIN courses c ON c.id = n.course_id WHERE c.user_id = ? AND c.deleted_at IS NULL) as totalNotes,
+      (SELECT COUNT(*) FROM flashcards fc JOIN courses c ON c.id = fc.course_id WHERE c.user_id = ? AND c.deleted_at IS NULL) as totalFlashcards,
+      (SELECT COUNT(*) FROM quizzes q JOIN courses c ON c.id = q.course_id WHERE c.user_id = ? AND c.deleted_at IS NULL) as totalQuizzes,
+      (SELECT COUNT(*) FROM mistakes m JOIN courses c ON c.id = m.course_id WHERE c.user_id = ? AND c.deleted_at IS NULL) as totalMistakes
+  `).bind(userId, userId, userId, userId, userId, userId).first<{
     totalCourses: number;
     totalFiles: number;
     totalNotes: number;
@@ -153,9 +155,9 @@ export async function getStudyStats(): Promise<{
     totalMistakes: number;
   }>();
 
-  const mistakes = await getMistakesDueForReview();
-  const upcoming = await getUpcomingDeadlines(7);
-  const overdueList = await getOverdueDeadlines();
+  const mistakes = await getMistakesDueForReview(userId);
+  const upcoming = await getUpcomingDeadlines(7, userId);
+  const overdueList = await getOverdueDeadlines(userId);
 
   return {
     totalCourses: row?.totalCourses ?? 0,
