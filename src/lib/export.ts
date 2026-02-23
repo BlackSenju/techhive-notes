@@ -8,8 +8,8 @@ import { getDeadlinesByCourse } from './db-deadlines';
  * Generate a self-contained HTML study pack for a course.
  * Print-friendly, inline CSS, no external deps.
  */
-export async function generateHtmlStudyPack(courseId: number): Promise<string> {
-  const course = await getCourseById(courseId);
+export async function generateHtmlStudyPack(courseId: number, userId: number): Promise<string> {
+  const course = await getCourseById(courseId, userId);
   if (!course) throw new Error('Course not found');
 
   const notes = await getNotesByCourse(courseId);
@@ -110,7 +110,7 @@ export async function generateHtmlStudyPack(courseId: number): Promise<string> {
  * Generate Anki-compatible CSV for flashcards.
  * UTF-8 with BOM for Excel compatibility.
  */
-export async function generateFlashcardsCsv(courseId: number): Promise<string> {
+export async function generateFlashcardsCsv(courseId: number, _userId?: number): Promise<string> {
   const flashcards = await getFlashcardsByCourse(courseId);
 
   const BOM = '\uFEFF';

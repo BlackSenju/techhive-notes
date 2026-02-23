@@ -21,7 +21,7 @@ export async function GET(
   const format = req.nextUrl.searchParams.get('format') ?? 'html';
 
   if (format === 'csv') {
-    const csv = await generateFlashcardsCsv(courseId);
+    const csv = await generateFlashcardsCsv(courseId, user.id);
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
@@ -31,7 +31,7 @@ export async function GET(
   }
 
   // Default: HTML study pack
-  const html = await generateHtmlStudyPack(courseId);
+  const html = await generateHtmlStudyPack(courseId, user.id);
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
